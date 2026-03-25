@@ -602,7 +602,11 @@ fn update_widgets(app: &Air1App, w: &AppWidgets) {
     w.connection_label.set_text(conn_text);
     clear_css_classes(
         &w.connection_label,
-        &["connection-online", "connection-offline", "connection-pending"],
+        &[
+            "connection-online",
+            "connection-offline",
+            "connection-pending",
+        ],
     );
     w.connection_label.add_css_class(conn_class);
 
