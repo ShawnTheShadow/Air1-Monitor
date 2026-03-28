@@ -14,7 +14,7 @@ before_script:
       apt-get install -y -qq libdbus-1-dev pkg-config libgtk-4-dev
     elif command -v apk >/dev/null; then
       echo " Detected Alpine-based system. Installing packages with apk."
-      apk add --no-cache dbus-dev pkgconf gtk4-dev
+      apk add --no-cache dbus-dev pkgconf gtk4.0-dev
     else
       echo "Unsupported OS or package manager. Please ensure either apt-get or apk is available."
       exit 1
