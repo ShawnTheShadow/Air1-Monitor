@@ -253,27 +253,39 @@ pub fn save(paths: &ConfigPaths, cfg: &AppConfig) -> Result<()> {
     }
 
     let serialized = toml::to_string_pretty(cfg).context("failed to serialize config")?;
-    let mut file = fs::File::create(&paths.config_file).with_context(|| {
-        format!(
-            "failed to open config for write {}",
-            paths.config_file.display()
-        )
-    })?;
 
+    // Create file with restricted permissions from the start to avoid race condition
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = fs::Permissions::from_mode(0o600);
-        file.set_permissions(perms).with_context(|| {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&paths.config_file)
+            .with_context(|| {
+                format!(
+                    "failed to open config for write {}",
+                    paths.config_file.display()
+                )
+            })?;
+        file.write_all(serialized.as_bytes())
+            .context("failed to write config")?;
+    }
+
+    #[cfg(not(unix))]
+    {
+        let mut file = fs::File::create(&paths.config_file).with_context(|| {
             format!(
-                "failed to set permissions on {}",
+                "failed to open config for write {}",
                 paths.config_file.display()
             )
         })?;
+        file.write_all(serialized.as_bytes())
+            .context("failed to write config")?;
     }
 
-    file.write_all(serialized.as_bytes())
-        .context("failed to write config")?;
     Ok(())
 }
 

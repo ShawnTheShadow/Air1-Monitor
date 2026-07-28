@@ -1,8 +1,10 @@
 use std::{sync::mpsc, thread::JoinHandle, time::Instant};
 use tracing::warn;
+use zeroize::Zeroizing;
 
 use crate::{config, mqtt, secrets};
 
+#[allow(dead_code)]
 pub enum TestResult {
     Ok,
     Err(String),
@@ -38,6 +40,7 @@ pub struct Metrics {
 }
 
 /// Events emitted by the MQTT background thread.
+#[allow(dead_code)]
 pub enum MqttEvent {
     /// MQTT connection established.
     Connected,
@@ -62,8 +65,8 @@ pub struct Air1App {
     pub cfg_paths: config::ConfigPaths,
     /// Current application configuration.
     pub cfg: config::AppConfig,
-    /// In-memory MQTT password (optional).
-    pub password: Option<String>,
+    /// In-memory MQTT password (optional), wrapped in Zeroizing for secure memory handling.
+    pub password: Option<Zeroizing<String>>,
     /// Status message displayed in the UI.
     pub status: String,
     /// Timestamp of the last successful save.
@@ -171,12 +174,12 @@ impl Air1App {
                     if secret.is_none() {
                         status = "Password not found in keyring".to_string();
                     }
-                    secret
+                    secret.map(Zeroizing::new)
                 }
                 Err(err) => {
                     warn!("keyring load error: {err:?}");
                     keyring_unavailable = true;
-                    status = format!("Keyring error: {err:#}");
+                    status = "Keyring error: check system keyring availability".to_string();
                     None
                 }
             }
@@ -231,10 +234,10 @@ impl Air1App {
                     warn!("Keyring save failed: {err:#}");
                     self.keyring_unavailable = true;
                     self.cfg.mqtt.remember_password = false;
-                    self.status = format!("Keyring error: {err:#}");
+                    self.status = "Keyring error: check system keyring availability".to_string();
                 } else {
                     warn!("Settings save failed: {err:#}");
-                    self.status = format!("Save failed: {err:#}");
+                    self.status = "Settings save failed: check configuration".to_string();
                 }
             }
         }
@@ -245,7 +248,7 @@ impl Air1App {
             self.testing = false;
             match msg {
                 TestResult::Ok => self.status = "MQTT test succeeded".to_string(),
-                TestResult::Err(err) => self.status = format!("MQTT test failed: {err}"),
+                TestResult::Err(_) => self.status = "MQTT test failed: check connection settings".to_string(),
             }
         }
     }
@@ -258,8 +261,8 @@ impl Air1App {
                     self.connected = true;
                     self.mqtt_state = MqttState::Connected;
                 }
-                MqttEvent::Disconnected(err) => {
-                    self.status = format!("MQTT disconnected: {err}");
+                MqttEvent::Disconnected(_) => {
+                    self.status = "MQTT disconnected: check broker and network".to_string();
                     self.connected = false;
 
                     // The listener emits Disconnected on transient failures too.
@@ -328,8 +331,8 @@ impl Air1App {
                 self.cfg.mqtt.remember_password = false;
                 self.status = "Removed saved password".to_string();
             }
-            Err(err) => {
-                self.status = format!("Could not remove password: {err:#}");
+            Err(_) => {
+                self.status = "Could not remove password: check system keyring".to_string();
             }
         }
     }
@@ -362,7 +365,7 @@ impl Air1App {
             return false;
         }
         let cfg = self.cfg.clone();
-        let password = self.password.clone();
+        let password = self.password.as_ref().map(|p| p.to_string());
         let tx = self.mqtt_tx.clone();
         let (stop_tx, stop_rx) = mpsc::channel();
         self.status = "Starting MQTT listener...".to_string();
@@ -381,12 +384,12 @@ impl Air1App {
         self.status = "Testing connection...".to_string();
         self.testing = true;
         let cfg = self.cfg.clone();
-        let password = self.password.clone();
+        let password = self.password.as_ref().map(|p| p.to_string());
         let tx = self.test_tx.clone();
         std::thread::spawn(move || {
             let result = match mqtt::test_connection(&cfg.mqtt, password.as_deref()) {
                 Ok(_) => TestResult::Ok,
-                Err(err) => TestResult::Err(format!("{err:#}")),
+                Err(_) => TestResult::Err("Connection failed".to_string()),
             };
             let _ = tx.send(result);
         });
