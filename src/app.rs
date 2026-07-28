@@ -248,7 +248,9 @@ impl Air1App {
             self.testing = false;
             match msg {
                 TestResult::Ok => self.status = "MQTT test succeeded".to_string(),
-                TestResult::Err(_) => self.status = "MQTT test failed: check connection settings".to_string(),
+                TestResult::Err(_) => {
+                    self.status = "MQTT test failed: check connection settings".to_string()
+                }
             }
         }
     }

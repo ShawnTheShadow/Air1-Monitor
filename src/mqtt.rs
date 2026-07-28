@@ -273,7 +273,8 @@ fn socket_check(cfg: &MqttConfig) -> Result<()> {
         match std::net::TcpStream::connect_timeout(&target, timeout) {
             Ok(_) => return Ok(()),
             Err(err) => {
-                last_err = Some(anyhow::Error::new(err).context(format!("failed to reach {}", target)));
+                last_err =
+                    Some(anyhow::Error::new(err).context(format!("failed to reach {}", target)));
             }
         }
     }

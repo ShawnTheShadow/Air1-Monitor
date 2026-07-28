@@ -11,11 +11,8 @@ fn make_unique_tempdir() -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let base = std::env::temp_dir().join(format!(
-        "air1_monitor_tests_{}_{}",
-        std::process::id(),
-        now
-    ));
+    let base =
+        std::env::temp_dir().join(format!("air1_monitor_tests_{}_{}", std::process::id(), now));
     let _ = fs::create_dir_all(&base);
     base
 }
