@@ -602,7 +602,11 @@ fn update_widgets(app: &Air1App, w: &AppWidgets) {
     w.connection_label.set_text(conn_text);
     clear_css_classes(
         &w.connection_label,
-        &["connection-online", "connection-offline", "connection-pending"],
+        &[
+            "connection-online",
+            "connection-offline",
+            "connection-pending",
+        ],
     );
     w.connection_label.add_css_class(conn_class);
 
@@ -891,7 +895,12 @@ fn show_config_window(state: Rc<RefCell<Air1App>>, parent: &gtk4::Window) {
     vbox.append(&grid);
 
     let cfg = state.borrow().cfg.mqtt.clone();
-    let password_val = state.borrow().password.clone().unwrap_or_default();
+    let password_val = state
+        .borrow()
+        .password
+        .as_ref()
+        .map(|p| p.to_string())
+        .unwrap_or_default();
     let keyring_unavailable = state.borrow().keyring_unavailable;
 
     // Helper to add a label + widget row
@@ -1035,7 +1044,11 @@ fn show_config_window(state: Rc<RefCell<Air1App>>, parent: &gtk4::Window) {
                 Some(uname)
             };
             let pw = pw_e.text().to_string();
-            app.password = if pw.is_empty() { None } else { Some(pw) };
+            app.password = if pw.is_empty() {
+                None
+            } else {
+                Some(zeroize::Zeroizing::new(pw))
+            };
             let prefix = prefix_e.text().to_string();
             app.cfg.mqtt.topic_prefix = if prefix.trim().is_empty() {
                 None

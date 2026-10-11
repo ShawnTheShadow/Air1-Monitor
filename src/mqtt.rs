@@ -140,7 +140,10 @@ fn build_options(cfg: &MqttConfig, password: Option<&str>) -> Result<MqttOptions
         .unwrap_or_else(|| "air1-monitor".to_string());
     let mut opts = MqttOptions::new(client_id, cfg.host.clone(), cfg.port);
     if let Some(user) = cfg.username.as_deref() {
-        opts.set_credentials(user, password.unwrap_or(""));
+        let pw = password
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| anyhow::anyhow!("Password required when username is set"))?;
+        opts.set_credentials(user, pw);
     }
     opts.set_keep_alive(Duration::from_secs(cfg.keepalive_secs.into()));
     if cfg.tls {
@@ -164,7 +167,10 @@ fn subscriptions(cfg: &MqttConfig) -> Vec<String> {
         .trim_end_matches('#')
         .trim_end_matches('/');
 
-    vec![format!("{base}/#")]
+    // Sanitize: remove any remaining MQTT wildcard characters from user input
+    let sanitized: String = base.chars().filter(|c| *c != '+' && *c != '#').collect();
+
+    vec![format!("{sanitized}/#")]
 }
 
 fn tls_config(ca_path: Option<&Path>) -> Result<TlsConfiguration> {
@@ -251,12 +257,27 @@ fn map_sensor_kind(name: &str) -> Option<&'static str> {
 
 fn socket_check(cfg: &MqttConfig) -> Result<()> {
     let addr = format!("{}:{}", cfg.host, cfg.port);
-    let mut addrs = addr.to_socket_addrs().context("invalid host/port")?;
-    let target = addrs
-        .next()
-        .context("could not resolve host for socket check")?;
+    let addrs: Vec<_> = addr
+        .to_socket_addrs()
+        .context("invalid host/port")?
+        .collect();
+
+    if addrs.is_empty() {
+        anyhow::bail!("could not resolve host for socket check");
+    }
+
     let timeout = Duration::from_secs(3);
-    std::net::TcpStream::connect_timeout(&target, timeout)
-        .with_context(|| format!("failed to reach {}", target))?;
-    Ok(())
+    let mut last_err: Option<anyhow::Error> = None;
+
+    for target in addrs {
+        match std::net::TcpStream::connect_timeout(&target, timeout) {
+            Ok(_) => return Ok(()),
+            Err(err) => {
+                last_err =
+                    Some(anyhow::Error::new(err).context(format!("failed to reach {}", target)));
+            }
+        }
+    }
+
+    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("no addresses reachable")))
 }
